@@ -22,6 +22,7 @@ const S = {
   settings: Object.assign({}, DEF, LS.get("settings", {})),
   scan: LS.get("scan", null),      // {at, asofMax, items:[...], stats}
   favs: LS.get("favs", []),
+  tbars: LS.get("tbars", {}), refreshing: false, rmsg: "",
   picks: LS.get("picks", []),      // سجل الترشيحات
   bars: {},                         // شموع الجلسة الحالية
   list: null, busy: false, progress: 0, msg: "", tab: "stocks", ptab: "stats", limit: 30
@@ -94,12 +95,13 @@ async function runScan() {
     for (const it of items) {
       if (it.grp !== "main" || !it.guard.ok || !it.a || !["BUY", "BUY_COND"].includes(it.a.verdict)) continue;
       const dup = S.picks.some(p => p.s === it.s && Math.abs(Date.parse(p.asof) - Date.parse(it.a.asof)) / 864e5 < 3);
-      if (!dup) S.picks.push({ s: it.s, n: it.n, asof: it.a.asof, price: it.a.price, sl: it.a.sl, t1: it.a.t1, t2: it.a.t2, verdict: it.a.verdict, score: it.a.score, rr: it.a.rr, conds: it.a.conds, tier: it.guard.tier, res: null });
+      if (!dup) S.picks.push({ s: it.s, n: it.n, asof: it.a.asof, price: it.a.price, sl: it.a.sl, t1: it.a.t1, t2: it.a.t2, verdict: it.a.verdict, score: it.a.score, rr: it.a.rr, conds: it.a.conds, tier: it.guard.tier, etaDays: it.a.etaDays, auto: true, res: null });
     }
     for (const p of S.picks) { const b = S.bars[p.s]; if (b && !(p.res && ["t1", "stop", "expired"].includes(p.res.status))) p.res = E.perf.evaluatePick(p, b); }
     // نحفظ الشموع للفرص فقط (آخر 90) لعرض الشارت بعد الإغلاق
     const keep = {};
     items.filter(it => it.a && it.guard.ok && it.grp !== "nomu").forEach(it => { keep[it.s] = S.bars[it.s].slice(-90); });
+    S.picks.filter(p => p.tracked && S.bars[p.s]).forEach(p => { S.tbars[p.s] = S.bars[p.s].slice(-90); }); LS.set("tbars", S.tbars);
     S.scan = { at: Date.now(), asofMax, fail, total: S.list.length, deadDays: [...dead], items: items.map(it => Object.assign({}, it, { a: it.a })), keep };
     if (!LS.set("scan", S.scan)) { S.scan.keep = {}; LS.set("scan", S.scan); }
     save(); S.msg = "";
@@ -107,6 +109,70 @@ async function runScan() {
   S.busy = false; render();
 }
 function setProgress() { const b = document.getElementById("pgbar"), m = document.getElementById("pgmsg"); if (b) b.style.width = S.progress + "%"; if (m) m.textContent = S.msg; }
+
+
+// ───────── رادار ─────────
+function radarSVG(items, scanning) {
+  const C = 173, R = { BUY: [34, 76], BUY_COND: [88, 122], WATCH: [134, 158] }, col = { BUY: "var(--jade)", BUY_COND: "var(--brass)", WATCH: "var(--peri)" };
+  const hash = str => { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) % 100003; return h; };
+  const pick = [];
+  ["BUY", "BUY_COND", "WATCH"].forEach((v, vi) => items.filter(i => i.a.verdict === v).sort((x, y) => y.a.score - x.a.score).slice(0, [7, 7, 6][vi]).forEach((it, k, arr) => {
+    const h = hash(it.s), r0 = R[v][0] + (R[v][1] - R[v][0]) * (((h >> 3) % 100) / 100);
+    let deg = ((h % 360) + k * 47) % 360, x, y;
+    for (let t = 0; t < 14; t++) {   // نبعد النقاط عن بعضها قدر الإمكان
+      const ang = deg * Math.PI / 180; x = C + r0 * Math.sin(ang); y = C - r0 * Math.cos(ang);
+      if (!pick.some(q => Math.hypot(q.x - x, q.y - y) < 34)) break;
+      deg = (deg + 29) % 360;
+    }
+    pick.push({ it, v, x, y });
+  }));
+  let s = `<svg viewBox="0 0 346 346" width="100%" style="max-width:346px;display:block;margin:0 auto;direction:ltr" role="img" aria-label="رادار الفرص"><defs><radialGradient id="rg" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="var(--brass)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--brass)" stop-opacity="0"/></radialGradient><linearGradient id="sg" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="var(--brass)" stop-opacity="0"/><stop offset="100%" stop-color="var(--brass)" stop-opacity=".34"/></linearGradient></defs>`;
+  s += `<circle cx="173" cy="173" r="170" fill="var(--s1)" stroke="var(--line2)"/><circle cx="173" cy="173" r="170" fill="url(#rg)"/><circle cx="173" cy="173" r="115" fill="none" stroke="var(--line2)" stroke-dasharray="2 5"/><circle cx="173" cy="173" r="60" fill="none" stroke="var(--line2)" stroke-dasharray="2 5"/><path d="M173 3V343M3 173H343" stroke="var(--line)"/>`;
+  s += `<g class="sw${scanning ? " fast" : ""}"><path d="M173 173L173 3A170 170 0 0 1 293 53Z" fill="url(#sg)"/><path d="M173 173L173 3" stroke="var(--brass)" stroke-width="1.5"/></g>`;
+  pick.forEach(p => { const right = p.x < 48 ? true : p.x > 298 ? false : p.x >= C, c = col[p.v]; s += `<a href="#/d/${p.it.s}"><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="14" fill="transparent"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9" fill="${c}" opacity=".2"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="${c}"/><text x="${(p.x + (right ? 10 : -10)).toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="${right ? "start" : "end"}" fill="var(--tx)" font-size="11.5" font-weight="600">${sym4(p.it.s)}</text></a>`; });
+  return s + `<circle cx="173" cy="173" r="6" fill="var(--brass)"/><circle cx="173" cy="173" r="11" fill="none" stroke="var(--brass)" stroke-opacity=".5"/></svg>`;
+}
+function trackStatus(p) {
+  const r = p.res || {}, win = p.etaDays ? p.etaDays[1] : null;
+  if (r.status === "t1") { const inW = win == null ? null : r.bars <= win; return { l: "تحقق الهدف", c: "c-jade", m: `وصل الهدف الأول بعد ${r.bars} أيام تداول${inW === null ? "" : inW ? "، وهذا ضمن المدة المتوقعة." : `، لكن بعد المدة المتوقعة (${win} أيام).`}` }; }
+  if (r.status === "stop") return { l: "ضرب الوقف", c: "c-coral", m: `انلمس الوقف بعد ${r.bars} أيام تداول، فالتحليل ما نجح في هذي الصفقة.` };
+  if (r.status === "expired") return { l: "انتهت المدة", c: "", m: `ما وصل الهدف ولا الوقف خلال ${r.bars} شمعة، وتم الحساب بالإغلاق.` };
+  if (r.status === "open") return { l: "جارية", c: "c-peri", m: `مضى ${r.bars} من ${win || 15} أيام تداول${win ? " (المدة المتوقعة)" : ""}.` };
+  return { l: "بانتظار التحديث", c: "", m: "اضغط تحديث المتابعة لحساب النتيجة." };
+}
+function lastClose(s) { const b = S.bars[s] || S.tbars[s] || (S.scan && S.scan.keep && S.scan.keep[s]); return b && b.length ? b[b.length - 1] : null; }
+function trackCard(p) {
+  const st = trackStatus(p), lc = lastClose(p.s), cur = lc ? lc.c : p.price, r = p.res || {}, chg = (cur / p.price - 1) * 100;
+  const win = p.etaDays ? p.etaDays[1] : 15, prog = Math.min(100, Math.round(((r.bars || 0) / win) * 100));
+  return `<a class="tick" href="#/d/${p.s}"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="hd" style="font-size:16px">${esc(p.n)} <span class="num muted">${sym4(p.s)}</span></div><div class="muted">إشارة ${p.asof} · ${VL[p.verdict]} · درجة <span class="num">${p.score}</span></div></div><span class="chip ${st.c}">${st.l}</span></div>
+  <div style="margin-top:10px">${ladder({ sl: p.sl, t1: p.t1, t2: p.t2, lb: p.price * 0.998, price: p.price }, cur)}</div>
+  <div class="grid3" style="margin-top:4px">${[["الدخول", price2(p.price)], ["الآن", price2(cur)], ["التغير", `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`]].map(([k, v], i) => `<div class="kv" style="padding:8px 10px"><div class="muted" style="font-size:11.5px">${k}</div><div class="num hd" style="font-size:15px;text-align:right;${i === 2 ? "color:" + (chg >= 0 ? "var(--jade)" : "var(--coral)") : ""}">${v}</div></div>`).join("")}</div>
+  ${r.status === "open" || !r.status ? `<div class="bar" style="margin-top:10px"><i style="width:${prog}%"></i></div>` : ""}<p class="muted" style="margin:8px 0 0">${st.m}${p.etaDays ? ` المدة المتوقعة <span class="num">${p.etaDays[0]}–${p.etaDays[1]}</span> أيام.` : ""}${r.maxUp != null ? ` أعلى ارتفاع <span class="num">${r.maxUp}%</span>، أعمق نزول <span class="num">${r.maxDown}%</span>.` : ""}</p></a>`;
+}
+async function refreshTracked() {
+  if (S.refreshing) return;
+  if (!/^https:\/\//.test(S.settings.proxy)) { location.hash = "#/settings"; return; }
+  const open = S.picks.filter(p => p.tracked && !(p.res && ["t1", "stop", "expired"].includes(p.res.status)));
+  const syms = [...new Set(open.map(p => p.s))];
+  S.refreshing = true; S.rmsg = "جاري التحديث..."; render();
+  const dead = new Set((S.scan && S.scan.deadDays) || []);
+  for (const sym of syms) {
+    const j = await getJson(S.settings.proxy, sym), p = j && E.data.parseBars(j);
+    if (p && p.bars.length) { const b = E.clean.cleanBars(p.bars, dead); S.bars[sym] = b; S.tbars[sym] = b.slice(-90); }
+    await sleep(300);
+  }
+  for (const p of S.picks) { const b = S.bars[p.s] || S.tbars[p.s]; if (b && !(p.res && ["t1", "stop", "expired"].includes(p.res.status))) p.res = E.perf.evaluatePick(p, b); }
+  LS.set("tbars", S.tbars); save(); S.refreshing = false; S.rmsg = "تم التحديث " + new Date().toLocaleTimeString("en-GB").slice(0, 5); render();
+}
+function trackPick(sym) {
+  const it = S.scan && S.scan.items.find(i => i.s === sym); if (!it || !it.a) return;
+  const a = it.a, ex = S.picks.find(p => p.s === sym && p.asof === a.asof);
+  if (ex) { if (ex.tracked) { ex.tracked = false; if (!ex.auto) S.picks.splice(S.picks.indexOf(ex), 1); } else ex.tracked = true; }
+  else S.picks.push({ s: sym, n: it.n, asof: a.asof, price: a.price, sl: a.sl, t1: a.t1, t2: a.t2, verdict: a.verdict, score: a.score, rr: a.rr, conds: a.conds, tier: it.guard.tier, etaDays: a.etaDays, tracked: true, addedAt: Date.now(), res: null });
+  const p = S.picks.find(p => p.s === sym && p.asof === a.asof);
+  if (p && p.tracked) { const b = S.bars[sym] || (S.scan.keep && S.scan.keep[sym]); if (b) { S.tbars[sym] = b.slice(-90); p.res = E.perf.evaluatePick(p, b); } LS.set("tbars", S.tbars); }
+  save(); render();
+}
 
 // ───────── شارت ─────────
 function chartSVG(bars, a, W = 358, H = 250) {
@@ -129,11 +195,12 @@ function chartSVG(bars, a, W = 358, H = 250) {
   for (let i = 0; i < 4; i++) { const v = mx - i * (mx - mn) / 3; s += `<text x="${W - 44}" y="${(Y(v) + 3).toFixed(1)}" fill="var(--mu)" font-size="10">${v.toFixed(v >= 100 ? 0 : 2)}</text>`; }
   return s + "</svg>";
 }
-function ladder(a) {
-  const lo = Math.min(a.sl, a.price), hi = Math.max(a.t2, a.price), pad = (hi - lo) * 0.05, A = lo - pad, B = hi + pad;
+function ladder(a, mp) {
+  if (mp == null) mp = a.price;
+  const lo = Math.min(a.sl, mp), hi = Math.max(a.t2, mp), pad = (hi - lo) * 0.05, A = lo - pad, B = hi + pad;
   const pos = v => Math.max(4, Math.min(96, (v - A) / (B - A) * 100));
   const mk = (v, t, c) => `<div style="position:absolute;top:0;left:${pos(v)}%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center"><span style="font-size:11px;font-weight:600;color:${c};white-space:nowrap">${t}</span><span style="width:2px;height:14px;background:${c};margin-top:2px"></span><span class="num" style="margin-top:20px;font-size:11.5px;font-weight:600">${price2(v)}</span></div>`;
-  return `<div style="position:relative;height:66px;direction:ltr;margin-bottom:6px"><div style="position:absolute;left:0;right:0;top:30px;height:4px;border-radius:2px;background:var(--line2)"></div><div style="position:absolute;top:24px;height:16px;border-radius:6px;border:1.5px solid var(--jade);background:var(--jade-d);left:${pos(a.lb)}%;width:${Math.max(2, pos(a.price) - pos(a.lb))}%"></div>${mk(a.sl, "وقف", "var(--coral)")}${mk(a.t1, "هدف 1", "var(--peri)")}${mk(a.t2, "هدف 2", "var(--peri)")}<div style="position:absolute;top:22px;left:${pos(a.price)}%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:var(--brass);border:3px solid var(--s1);box-shadow:0 0 0 1.5px var(--brass)"></div></div>`;
+  return `<div style="position:relative;height:66px;direction:ltr;margin-bottom:6px"><div style="position:absolute;left:0;right:0;top:30px;height:4px;border-radius:2px;background:var(--line2)"></div><div style="position:absolute;top:24px;height:16px;border-radius:6px;border:1.5px solid var(--jade);background:var(--jade-d);left:${pos(a.lb)}%;width:${Math.max(2, pos(a.price) - pos(a.lb))}%"></div>${mk(a.sl, "وقف", "var(--coral)")}${mk(a.t1, "هدف 1", "var(--peri)")}${mk(a.t2, "هدف 2", "var(--peri)")}<div style="position:absolute;top:22px;left:${pos(mp)}%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:var(--brass);border:3px solid var(--s1);box-shadow:0 0 0 1.5px var(--brass)"></div></div>`;
 }
 
 // ───────── الشاشات ─────────
@@ -148,6 +215,8 @@ function viewToday() {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Riyadh", hour: "numeric", hour12: false }).format(new Date())) % 24;
   let h = header(`${hour < 12 ? "صباح الخير" : "مساء الخير"} يا جلال`, "", `<button class="ibtn" data-act="theme" aria-label="تبديل المظهر">${ic("settings")}</button>`);
   h += `<div class="pad" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="chip ${st.open ? "c-jade" : ""}">${st.t}</span><span class="chip c-brass">نسخة تجريبية</span></div>`;
+  const radarItems = sc ? sc.items.filter(i => i.grp === "main" && i.guard.ok && i.a && i.a.verdict !== "AVOID") : [];
+  h += `<div class="pad" style="margin-top:20px"><h2 class="hd">رادار اليوم</h2><p class="muted" style="margin:2px 0 8px">${S.busy ? "الرادار يمسح السوق الآن..." : "كلما اقترب السهم من المركز، كان أقرب لفرصة مكتملة."}</p></div><div style="padding:0 12px">${radarSVG(radarItems, S.busy)}</div>${sc ? `<div class="pad" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip c-jade">القلب: فرصة</span><span class="chip c-brass">الوسط: مشروطة</span><span class="chip c-peri">الحافة: مراقبة</span></div>` : ""}`;
   h += `<div class="card"><div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div class="hd" style="font-size:18px">${sc ? "آخر مسح " + ago(sc.at) : "ما تم مسح بعد"}</div><div class="muted">${sc ? `${sc.total - sc.fail} سهماً بيانات، آخر شمعة ${sc.asofMax}` : "اضغط امسح الآن لتحميل أسعار تاسي."}</div></div></div>${S.busy ? `<div class="bar" style="margin-top:12px"><i id="pgbar" style="width:${S.progress}%"></i></div><div class="muted" id="pgmsg" style="margin-top:6px">${S.msg}</div>` : `<button class="btn" data-act="scan" style="margin-top:12px">${ic("radar", 22, "var(--onb)", 2)} امسح الآن</button>${S.msg ? `<p class="muted" style="color:var(--coral)">${esc(S.msg)}</p>` : ""}`}</div>`;
   if (sc) {
     h += `<div class="pad grid3" style="margin-top:14px">${[["فرص", buy.length, "var(--jade)"], ["مشروطة", cond.length, "var(--brass)"], ["حجبها الحارس", blocked, "var(--coral)"]].map(([t, n, c]) => `<div class="kv"><div class="num hd" style="font-size:26px;color:${c};text-align:right">${n}</div><div class="muted">${t}</div></div>`).join("")}</div>`;
@@ -190,6 +259,8 @@ function viewDetail(sym) {
   h += `<section class="pad" style="margin-top:8px;display:flex;align-items:center;gap:14px"><div style="flex:1"><h1 class="hd">${esc(it.n)}</h1><div class="num muted" style="text-align:right">${sym4(sym)} · تاسي</div></div><div style="text-align:left"><div class="num hd" style="font-size:26px">${price2(a.price)} <span class="muted" style="font-size:13px">ر.س</span></div><div class="num" style="font-weight:600;color:${a.chg >= 0 ? "var(--jade)" : "var(--coral)"}">${a.chg >= 0 ? "+" : ""}${a.chg}%</div></div></section>`;
   h += `<div class="pad" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><span class="chip ${VC[a.verdict]}">${VL[a.verdict]}</span><span class="chip">درجة <span class="num">${a.score}/20</span></span><span class="chip">آخر شمعة <span class="num">${a.asof}</span></span>${it.guard.ok ? "" : `<span class="chip c-coral">لم يجتز الحارس</span>`}</div>`;
   h += `<div class="card" style="padding:12px 8px 8px">${bars.length >= 20 ? chartSVG(bars, a) : `<div class="muted" style="padding:20px;text-align:center">الشارت يظهر بعد المسح.</div>`}<div class="muted" style="display:flex;gap:14px;justify-content:center;padding-top:6px"><span style="color:var(--brass)">— EMA20</span><span style="color:var(--peri)">— EMA50</span></div></div>`;
+  const tp = S.picks.find(p => p.s === sym && p.asof === a.asof && p.tracked);
+  h += `<div style="margin:10px 20px 0"><button class="btn ${tp ? "g" : ""}" data-act="track" data-s="${sym}">${ic("target", 20, tp ? "currentColor" : "var(--onb)", 2)} ${tp ? "تتابعه منذ " + tp.asof + " (اضغط للإلغاء)" : "تابع هذا الترشيح"}</button><p class="muted" style="margin:6px 4px 0">نحفظ الخطة كما هي اليوم، ونقيس لاحقاً: هل وصل الهدف أو ضرب الوقف، وفي كم يوم.</p></div>`;
   h += `<div style="margin:10px 20px 0"><a class="btn g" href="${tv}" target="_blank" rel="noopener">${ic("ext", 20)} افتح الشارت الكامل في TradingView</a></div>`;
   h += `<div class="card"><h2 class="hd" style="margin-bottom:12px">خطة الصفقة</h2><div style="margin-bottom:10px">${ladder(a)}</div><div class="grid2" style="margin-top:8px">${[["منطقة الدخول", `${price2(a.lb)} – ${price2(a.price)}`, "var(--jade)", "الإغلاق الأخير"], ["وقف الخسارة", price2(a.sl), "var(--coral)", `-${a.psl}%`], ["الهدف الأول", price2(a.t1), "var(--peri)", `+${a.ptp}%`], ["الهدف الثاني", price2(a.t2), "var(--peri)", "اختياري"]].map(([k, v, c, s]) => `<div class="kv"><div class="muted">${k}</div><div class="num hd" style="font-size:${v.length>11?16:19}px;color:${c};text-align:right;white-space:nowrap">${v}</div><div class="num muted" style="text-align:right">${s}</div></div>`).join("")}</div><p class="muted" style="margin:10px 0 0">العائد للمخاطرة <b class="num">1 : ${a.rr}</b>. المدة المتوقعة للهدف الأول ${a.etaDays[0]} إلى ${a.etaDays[1]} أيام تداول (تقدير، مو وعد).</p></div>`;
   h += `<div class="card"><h2 class="hd" style="margin-bottom:10px">ليش اختاره الرادار</h2><div style="display:flex;flex-wrap:wrap;gap:7px">${good.map(k => `<span class="chip c-jade">${CL[k]}</span>`).join("")}</div>${bad.length ? `<p class="muted" style="margin:12px 0 6px">شروط غير متحققة:</p><div style="display:flex;flex-wrap:wrap;gap:7px">${bad.map(k => `<span class="chip">${CL[k]}</span>`).join("")}</div>` : ""}${a.flags.length ? `<p class="muted" style="margin:12px 0 0;color:var(--brass)">${a.flags.map(f => ({ near_resistance: "مقاومة قريبة", rsi_high: "RSI مرتفع", low_volume: "حجم ضعيف" }[f])).join(" · ")}</p>` : ""}</div>`;
@@ -201,10 +272,15 @@ function viewDetail(sym) {
   return h + `<p class="muted" style="text-align:center;margin:18px 28px">أرقام الدخول مبنية على إغلاق ${a.asof}. تأكد من السعر الحالي قبل التنفيذ.</p>`;
 }
 function viewWatch() {
-  let h = header("المراقبة", "أسهمك المفضلة بآخر مسح");
-  const sc = S.scan, L = S.favs.map(s => sc && sc.items.find(i => i.s === s)).filter(Boolean);
-  if (!S.favs.length) return h + `<div class="card muted">ما أضفت شي. افتح أي سهم واضغط النجمة فوق.</div>`;
-  return h + L.map(i => i.a ? pickCard(i) : rowBlocked(i)).join("");
+  const tr = S.picks.filter(p => p.tracked).sort((a, b) => (a.addedAt || 0) < (b.addedAt || 0) ? 1 : -1);
+  let h = header("المراقبة", "ترشيحات تتابعها، ونقيس هل تحققت");
+  h += `<div class="pad" style="margin-top:12px"><button class="btn" data-act="refresh" ${S.refreshing ? "disabled" : ""}>${ic("radar", 20, "var(--onb)", 2)} ${S.refreshing ? "جاري التحديث..." : "حدّث المتابعة"}</button><p class="muted" style="margin:6px 0 0">${S.rmsg || "يجيب آخر الأسعار للأسهم اللي تتابعها فقط، بدون مسح السوق."}</p></div>`;
+  h += `<div class="pad" style="margin-top:18px"><h2 class="hd">ترشيحات أتابعها</h2></div>`;
+  h += tr.length ? tr.map(trackCard).join("") : `<div class="card muted">ما تتابع شي. افتح أي سهم واضغط "تابع هذا الترشيح".</div>`;
+  if (tr.length) h += `<p class="muted pad" style="margin-top:14px">صفقة وحدة ما تثبت صحة التحليل ولا خطأه. اللي يحكم هو العينة الكبيرة في شاشة الأداء.</p>`;
+  const fv = S.favs.map(s => S.scan && S.scan.items.find(i => i.s === s)).filter(Boolean);
+  if (fv.length) h += `<div class="pad" style="margin-top:18px"><h2 class="hd">المفضلة</h2></div>` + fv.map(i => i.a ? pickCard(i) : rowBlocked(i)).join("");
+  return h;
 }
 function viewPerf() {
   const rows = S.picks.slice().sort((a, b) => (a.asof < b.asof ? 1 : -1)), sm = E.perf.summarize(rows);
@@ -250,6 +326,8 @@ document.addEventListener("click", async e => {
   const a = t.dataset.act;
   if (a === "scan") runScan();
   else if (a === "theme") { S.settings.theme = S.settings.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = S.settings.theme; save(); render(); }
+  else if (a === "track") trackPick(t.dataset.s);
+  else if (a === "refresh") refreshTracked();
   else if (a === "fav") { const s = t.dataset.s, i = S.favs.indexOf(s); i < 0 ? S.favs.push(s) : S.favs.splice(i, 1); save(); render(); }
   else if (a === "copy") { const txt = document.getElementById("tkt").textContent; try { await navigator.clipboard.writeText(txt); document.getElementById("cpl").textContent = "تم النسخ"; } catch (er) { document.getElementById("cpl").textContent = "حدد النص وانسخه يدوياً"; } }
   else if (a === "saveset") {

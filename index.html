@@ -49,6 +49,9 @@ nav a.on span{background:var(--brass-d)}
 pre{white-space:pre-wrap;margin:0;font-family:inherit}
 .tkt{direction:ltr;text-align:left;border-radius:16px;background:var(--s2);padding:14px;font-size:13.5px;line-height:1.9;border:1px dashed var(--line2)}
 svg{display:block}
+@keyframes sweep{to{transform:rotate(360deg)}}
+.sw{transform-origin:173px 173px;animation:sweep 7s linear infinite}.sw.fast{animation-duration:2.2s}
+@media (prefers-reduced-motion:reduce){.sw{animation:none}}
 </style>
 </head>
 <body>
