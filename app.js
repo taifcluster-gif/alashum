@@ -18,16 +18,16 @@ function analyzeDaily(j, nowMs) {
     const wd = new Date(t).getUTCDay();            // الأحد=0 .. الخميس=4
     if (wd <= 4 && !have.has(new Date(t).toISOString().slice(0, 10))) missing++;
   }
-  let jumps = 0, ohlc = 0, zero = 0;
+  let jumps = 0, ohlc = 0, zero = 0; const zdates = [];
   bars.forEach((b, i) => {
     if (i && Math.abs(b.c / bars[i - 1].c - 1) > 0.15) jumps++;
     if (b.h < b.l || b.c > b.h * 1.001 || b.c < b.l * 0.999) ohlc++;
-    if (b.v === 0) zero++;
+    if (b.v === 0) { zero++; zdates.push(b.d); }
   });
   const last30 = bars.slice(-30);
   const val = last30.reduce((s, b) => s + b.c * b.v, 0) / last30.length / 1e6;
   const stale = Math.floor((nowMs - Date.parse(bars[bars.length - 1].d)) / 864e5);
-  return { status: "ok", bars: bars.length, last: bars[bars.length - 1].d, stale, missing, zero, jumps, ohlc, val: Math.round(val * 10) / 10 };
+  return { status: "ok", bars: bars.length, last: bars[bars.length - 1].d, stale, missing, zero, zdates, jumps, ohlc, val: Math.round(val * 10) / 10 };
 }
 function analyzeIntraday(j, nowMs) {
   const res = j && j.chart && j.chart.result && j.chart.result[0];
@@ -47,7 +47,7 @@ async function getJson(proxy, sym, range, interval) {
 }
 function esc(s) { return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
 
-if (typeof document !== "undefined") {
+if (typeof document !== "undefined" && document.body.dataset.page === "check") {
   const $ = id => document.getElementById(id);
   const proxyEl = $("proxy");
   try { proxyEl.value = localStorage.getItem("proxy") || ""; } catch (e) {}
