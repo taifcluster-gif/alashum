@@ -113,7 +113,7 @@ function setProgress() { const b = document.getElementById("pgbar"), m = documen
 
 // ───────── رادار ─────────
 function radarSVG(items, scanning) {
-  const C = 173, R = { BUY: [34, 76], BUY_COND: [88, 122], WATCH: [134, 158] }, col = { BUY: "var(--jade)", BUY_COND: "var(--brass)", WATCH: "var(--peri)" };
+  const C = 173, R = { BUY: [24, 54], BUY_COND: [70, 106], WATCH: [126, 156] }, col = { BUY: "var(--jade)", BUY_COND: "var(--brass)", WATCH: "var(--peri)" };
   const hash = str => { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) % 100003; return h; };
   const pick = [];
   ["BUY", "BUY_COND", "WATCH"].forEach((v, vi) => items.filter(i => i.a.verdict === v).sort((x, y) => y.a.score - x.a.score).slice(0, [7, 7, 6][vi]).forEach((it, k, arr) => {
@@ -127,7 +127,7 @@ function radarSVG(items, scanning) {
     pick.push({ it, v, x, y });
   }));
   let s = `<svg viewBox="0 0 346 346" width="100%" style="max-width:346px;display:block;margin:0 auto;direction:ltr" role="img" aria-label="رادار الفرص"><defs><radialGradient id="rg" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="var(--brass)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--brass)" stop-opacity="0"/></radialGradient><linearGradient id="sg" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="var(--brass)" stop-opacity="0"/><stop offset="100%" stop-color="var(--brass)" stop-opacity=".34"/></linearGradient></defs>`;
-  s += `<circle cx="173" cy="173" r="170" fill="var(--s1)" stroke="var(--line2)"/><circle cx="173" cy="173" r="170" fill="url(#rg)"/><circle cx="173" cy="173" r="115" fill="none" stroke="var(--line2)" stroke-dasharray="2 5"/><circle cx="173" cy="173" r="60" fill="none" stroke="var(--line2)" stroke-dasharray="2 5"/><path d="M173 3V343M3 173H343" stroke="var(--line)"/>`;
+  s += `<circle cx="173" cy="173" r="170" fill="var(--s1)" stroke="var(--line2)"/><circle cx="173" cy="173" r="170" fill="var(--peri)" opacity=".10"/><circle cx="173" cy="173" r="115" fill="var(--brass)" opacity=".13"/><circle cx="173" cy="173" r="60" fill="var(--jade)" opacity=".18"/><circle cx="173" cy="173" r="170" fill="url(#rg)"/><circle cx="173" cy="173" r="115" fill="none" stroke="var(--line2)" stroke-dasharray="2 5"/><circle cx="173" cy="173" r="60" fill="none" stroke="var(--line2)" stroke-dasharray="2 5"/><path d="M173 3V343M3 173H343" stroke="var(--line)"/>`;
   s += `<g class="sw${scanning ? " fast" : ""}"><path d="M173 173L173 3A170 170 0 0 1 293 53Z" fill="url(#sg)"/><path d="M173 173L173 3" stroke="var(--brass)" stroke-width="1.5"/></g>`;
   pick.forEach(p => { const right = p.x < 48 ? true : p.x > 298 ? false : p.x >= C, c = col[p.v]; s += `<a href="#/d/${p.it.s}"><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="14" fill="transparent"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9" fill="${c}" opacity=".2"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="${c}"/><text x="${(p.x + (right ? 10 : -10)).toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="${right ? "start" : "end"}" fill="var(--tx)" font-size="11.5" font-weight="600">${sym4(p.it.s)}</text></a>`; });
   return s + `<circle cx="173" cy="173" r="6" fill="var(--brass)"/><circle cx="173" cy="173" r="11" fill="none" stroke="var(--brass)" stroke-opacity=".5"/></svg>`;
@@ -200,14 +200,18 @@ function ladder(a, mp) {
   const lo = Math.min(a.sl, mp), hi = Math.max(a.t2, mp), pad = (hi - lo) * 0.05, A = lo - pad, B = hi + pad;
   const pos = v => Math.max(4, Math.min(96, (v - A) / (B - A) * 100));
   const mk = (v, t, c) => `<div style="position:absolute;top:0;left:${pos(v)}%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center"><span style="font-size:11px;font-weight:600;color:${c};white-space:nowrap">${t}</span><span style="width:2px;height:14px;background:${c};margin-top:2px"></span><span class="num" style="margin-top:20px;font-size:11.5px;font-weight:600">${price2(v)}</span></div>`;
-  return `<div style="position:relative;height:66px;direction:ltr;margin-bottom:6px"><div style="position:absolute;left:0;right:0;top:30px;height:4px;border-radius:2px;background:var(--line2)"></div><div style="position:absolute;top:24px;height:16px;border-radius:6px;border:1.5px solid var(--jade);background:var(--jade-d);left:${pos(a.lb)}%;width:${Math.max(2, pos(a.price) - pos(a.lb))}%"></div>${mk(a.sl, "وقف", "var(--coral)")}${mk(a.t1, "هدف 1", "var(--peri)")}${mk(a.t2, "هدف 2", "var(--peri)")}<div style="position:absolute;top:22px;left:${pos(mp)}%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:var(--brass);border:3px solid var(--s1);box-shadow:0 0 0 1.5px var(--brass)"></div></div>`;
+  return `<div style="position:relative;height:66px;direction:ltr;margin-bottom:6px"><div style="position:absolute;left:0;right:0;top:29px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--line2) 0,var(--line2) ${pos(a.sl)}%,var(--coral) ${pos(a.sl)}%,var(--jade) ${pos(a.lb)}%,var(--jade) ${pos(Math.max(a.price, a.lb))}%,var(--peri) ${pos(a.t1)}%,var(--peri) ${pos(a.t2)}%,var(--line2) ${pos(a.t2)}%,var(--line2) 100%)"></div><div style="position:absolute;top:24px;height:16px;border-radius:6px;border:1.5px solid var(--jade);background:var(--jade-d);left:${pos(a.lb)}%;width:${Math.max(2, pos(a.price) - pos(a.lb))}%"></div>${mk(a.sl, "وقف", "var(--coral)")}${mk(a.t1, "هدف 1", "var(--peri)")}${mk(a.t2, "هدف 2", "var(--peri)")}<div style="position:absolute;top:22px;left:${pos(mp)}%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:var(--brass);border:3px solid var(--s1);box-shadow:0 0 0 1.5px var(--brass)"></div></div>`;
 }
 
 // ───────── الشاشات ─────────
 function header(title, sub, right = "") { return `<header class="pad" style="padding-top:18px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px"><div><h1 class="hd">${title}</h1>${sub ? `<p class="muted" style="margin:2px 0 0">${sub}</p>` : ""}</div>${right}</header>`; }
+function trackBtn(sym, asof) {
+  const on = S.picks.some(p => p.s === sym && p.asof === asof && p.tracked);
+  return `<span role="button" tabindex="0" data-act="track" data-s="${sym}" class="chip ${on ? "c-jade" : ""}" style="cursor:pointer;min-height:36px;padding:0 14px;font-size:13px;${on ? "" : "border-color:var(--brass);color:var(--brass)"}">${ic("target", 15, "currentColor", 2.2)} ${on ? "تتابعه ✓" : "تابع الترشيح"}</span>`;
+}
 function pickCard(it) {
   const a = it.a, fav = S.favs.includes(it.s);
-  return `<a class="tick" href="#/d/${it.s}"><div style="display:flex;align-items:center;gap:12px"><div class="hd" style="width:44px;height:44px;border-radius:50%;border:1.5px solid var(--brass);display:flex;align-items:center;justify-content:center;color:var(--brass);font-size:17px;flex:none">${esc(it.n.charAt(0))}</div><div style="flex:1;min-width:0"><div class="hd" style="font-size:16px">${esc(it.n)}</div><div class="num muted" style="text-align:right">${sym4(it.s)}${fav ? " ★" : ""}</div></div><div style="text-align:left"><div class="num hd">${price2(a.price)}</div><div class="num" style="font-size:12.5px;font-weight:600;color:${a.chg >= 0 ? "var(--jade)" : "var(--coral)"}">${a.chg >= 0 ? "+" : ""}${a.chg}%</div></div></div><div style="margin-top:10px">${ladder(a)}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><span class="chip ${VC[a.verdict]}">${VL[a.verdict]}</span><span class="chip">درجة <span class="num">${a.score}/20</span></span><span class="chip">عائد/مخاطرة <span class="num">${a.rr}</span></span><span class="chip c-brass">تحت الاختبار</span></div></a>`;
+  return `<a class="tick" href="#/d/${it.s}"><div style="display:flex;align-items:center;gap:12px"><div class="hd" style="width:44px;height:44px;border-radius:50%;border:1.5px solid var(--brass);display:flex;align-items:center;justify-content:center;color:var(--brass);font-size:17px;flex:none">${esc(it.n.charAt(0))}</div><div style="flex:1;min-width:0"><div class="hd" style="font-size:16px">${esc(it.n)}</div><div class="num muted" style="text-align:right">${sym4(it.s)}${fav ? " ★" : ""}</div></div><div style="text-align:left"><div class="num hd">${price2(a.price)}</div><div class="num" style="font-size:12.5px;font-weight:600;color:${a.chg >= 0 ? "var(--jade)" : "var(--coral)"}">${a.chg >= 0 ? "+" : ""}${a.chg}%</div></div></div><div style="margin-top:10px">${ladder(a)}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><span class="chip ${VC[a.verdict]}">${VL[a.verdict]}</span><span class="chip">درجة <span class="num">${a.score}/20</span></span><span class="chip">عائد/مخاطرة <span class="num">${a.rr}</span></span><span class="chip c-brass">تحت الاختبار</span>${trackBtn(it.s, a.asof)}</div></a>`;
 }
 function viewToday() {
   const st = marketStatus(), sc = S.scan, items = sc ? sc.items.filter(i => i.grp === "main" && i.guard.ok && i.a) : [];
@@ -285,12 +289,13 @@ function viewWatch() {
 function viewPerf() {
   const rows = S.picks.slice().sort((a, b) => (a.asof < b.asof ? 1 : -1)), sm = E.perf.summarize(rows);
   let h = header("الأداء", "نقيس كل ترشيح بالأرقام");
-  h += `<div class="pad" style="margin-top:12px;display:flex;gap:8px">${[["stats", "الإحصائيات"], ["log", "السجل"]].map(([k, t]) => `<button class="fil ${S.ptab === k ? "on" : ""}" data-ptab="${k}">${t}</button>`).join("")}</div>`;
+  h += `<div class="pad" style="margin-top:12px;display:flex;gap:8px">${[["stats", "الملخص"], ["log", "كل الترشيحات"]].map(([k, t]) => `<button class="fil ${S.ptab === k ? "on" : ""}" data-ptab="${k}">${t}</button>`).join("")}</div>`;
   if (S.ptab === "stats") {
     h += `<div class="card"><div class="hd" style="font-size:18px">العينة ${sm.closed < 100 ? "ما اكتملت" : "اكتملت"}</div><p class="muted" style="margin:6px 0 10px"><span class="num">${sm.closed}</span> صفقة مغلقة من <span class="num">100</span>. قبل ذلك النتائج للاطلاع فقط.</p><div class="bar"><i style="width:${Math.min(100, sm.closed)}%"></i></div></div>`;
     h += `<div class="pad grid2" style="margin-top:12px">${[["نسبة النجاح", sm.winRate == null ? "-" : sm.winRate + "%"], ["متوسط R", sm.avgR == null ? "-" : sm.avgR], ["وصلت الهدف", sm.t1], ["ضربت الوقف", sm.stop], ["انتهت مدتها", sm.expired], ["مفتوحة", sm.open]].map(([k, v]) => `<div class="kv"><div class="muted">${k}</div><div class="num hd" style="font-size:22px;text-align:right">${v}</div></div>`).join("")}</div>`;
-    h += `<p class="muted pad" style="margin-top:14px">الدخول عند إغلاق يوم الإشارة، وأول لمسة للوقف أو الهدف خلال 15 شمعة. إذا لمس الوقف والهدف بنفس الشمعة نحسبها وقف.</p>`;
+    h += `<p class="muted pad" style="margin-top:14px"><b>الملخص:</b> أرقام إجمالية لكل ترشيحات التطبيق: كم منها وصل الهدف، وكم ضرب الوقف. تصير ذات معنى بعد 100 صفقة مغلقة. شاشة "كل الترشيحات" فيها كل ترشيح لحاله مع نتيجته.</p><p class="muted pad" style="margin-top:8px">الدخول عند إغلاق يوم الإشارة، وأول لمسة للوقف أو الهدف خلال 15 شمعة. إذا لمس الوقف والهدف بنفس الشمعة نحسبها وقف.</p>`;
   } else {
+    h += `<p class="muted pad" style="margin-top:12px">كل ترشيح سجّله التطبيق (تلقائياً أو بتتبعك)، مرتب من الأحدث، مع نتيجته.</p>`;
     h += rows.length ? rows.map(p => { const r = p.res || {}, st = { t1: ["وصل الهدف", "c-jade"], stop: ["ضرب الوقف", "c-coral"], expired: ["انتهت مدته", ""], open: ["مفتوحة", "c-peri"], nodata: ["بلا بيانات", ""] }[r.status || "open"]; return `<a class="tick" href="#/d/${p.s}"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="hd">${esc(p.n)} <span class="num muted">${sym4(p.s)}</span></div><div class="muted">إشارة ${p.asof} · ${VL[p.verdict]} · درجة ${p.score}</div></div><div style="text-align:left"><span class="chip ${st[1]}">${st[0]}</span>${r.r != null ? `<div class="num hd" style="color:${r.r >= 0 ? "var(--jade)" : "var(--coral)"};text-align:left">${r.r > 0 ? "+" : ""}${r.r}R</div>` : ""}</div></div></a>`; }).join("") : `<div class="card muted">ما في ترشيحات مسجّلة. تتسجل تلقائياً مع كل مسح.</div>`;
   }
   return h;
@@ -301,7 +306,7 @@ function viewSettings() {
   return header("الإعدادات", "") + `<div class="card"><h2 class="hd">مصدر الأسعار</h2>${f("s-proxy", "رابط الوسيط (Cloudflare Worker)", s.proxy, "url", 'inputmode="url" placeholder="https://alashum-proxy.xxx.workers.dev"')}<p class="muted">الأسعار من Yahoo عبر وسيطك، بتأخير نحو 15 دقيقة.</p></div>
   <div class="card"><h2 class="hd">المخاطرة</h2>${f("s-cap", "رأس المال (ر.س)", s.capital, "number", 'inputmode="decimal"')}${f("s-risk", "المخاطرة بالصفقة (%)", s.risk, "number", 'step="0.1" inputmode="decimal"')}${f("s-liq", "أدنى سيولة يومية للسهم (مليون ر.س)", s.minLiq, "number", 'inputmode="decimal"')}<button class="btn" data-act="saveset" style="margin-top:14px">حفظ</button><p class="muted" id="saved"></p></div>
   <div class="card"><h2 class="hd" style="margin-bottom:6px">المظهر</h2><div style="display:flex;gap:8px"><button class="fil ${s.theme === "dark" ? "on" : ""}" data-theme="dark">داكن</button><button class="fil ${s.theme === "light" ? "on" : ""}" data-theme="light">فاتح</button></div></div>
-  <div class="card"><h2 class="hd" style="margin-bottom:6px">النسخ الاحتياطي</h2><p class="muted">يحفظ إعداداتك والمفضلة وسجل الترشيحات في ملف.</p><button class="btn g" data-act="export">تصدير نسخة</button><label for="imp">استيراد نسخة</label><input id="imp" type="file" accept="application/json" style="direction:rtl"></div>
+  <div class="card"><h2 class="hd" style="margin-bottom:6px">النسخ الاحتياطي</h2><p class="muted" style="margin:0 0 10px">بياناتك (الترشيحات اللي تتابعها وسجل النتائج والإعدادات) محفوظة داخل متصفح جوالك فقط. لو مسحت بيانات المتصفح أو غيّرت الجوال تضيع. "تصدير" يحفظها في ملف تخزنه عندك، و"استيراد" يرجعها منه.</p><button class="btn g" data-act="export">تصدير نسخة (حفظ ملف)</button><button class="btn g" data-act="pickfile" style="margin-top:10px">استيراد نسخة (اختيار ملف)</button><input id="imp" type="file" accept="application/json" style="display:none"></div>
   <div class="card"><h2 class="hd" style="margin-bottom:6px">عن البيانات</h2><p class="muted" style="margin:0">قائمة الأسهم من منصة سهم، رفعها جلال. التصنيف الشرعي يتغير فحدّث القائمة دورياً. التطبيق إشارات فنية للدراسة وليس توصية مالية.</p></div>`;
 }
 
@@ -319,6 +324,7 @@ function render() {
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 document.addEventListener("click", async e => {
   const t = e.target.closest("[data-act],[data-tab],[data-ptab],[data-theme],[data-more]"); if (!t) return;
+  if (t.dataset.act) e.preventDefault();
   if (t.dataset.tab) { S.tab = t.dataset.tab; S.limit = 30; return render(); }
   if (t.dataset.more) { S.limit += 30; return render(); }
   if (t.dataset.ptab) { S.ptab = t.dataset.ptab; return render(); }
@@ -328,6 +334,7 @@ document.addEventListener("click", async e => {
   else if (a === "theme") { S.settings.theme = S.settings.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = S.settings.theme; save(); render(); }
   else if (a === "track") trackPick(t.dataset.s);
   else if (a === "refresh") refreshTracked();
+  else if (a === "pickfile") document.getElementById("imp").click();
   else if (a === "fav") { const s = t.dataset.s, i = S.favs.indexOf(s); i < 0 ? S.favs.push(s) : S.favs.splice(i, 1); save(); render(); }
   else if (a === "copy") { const txt = document.getElementById("tkt").textContent; try { await navigator.clipboard.writeText(txt); document.getElementById("cpl").textContent = "تم النسخ"; } catch (er) { document.getElementById("cpl").textContent = "حدد النص وانسخه يدوياً"; } }
   else if (a === "saveset") {
