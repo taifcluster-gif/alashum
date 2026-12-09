@@ -98,4 +98,19 @@ function analyzeTrend(bars, code, name, opts = {}) {
     etaDays, flags
   };
 }
-module.exports = { analyzeTrend, prepare, TREND_CFG };
+// أوزان الشروط (مجموعها 20) تطابق حساب الدرجة في analyzeTrend
+const COND_W = { t_price_gt_ema20: 2, t_ema20_gt_ema50: 2, t_price_gt_long: 2, t_macd_gt_signal: 2, t_macd_hist_up: 1, t_rsi_in_range: 2, t_rsi_rising: 1, t_adx_strong: 3, t_stoch_ok: 2, t_vol_ok: 2, t_adx_rising: 1 };
+// قريبة من الشروط: ما وصلت لحكم "فرصة" لكن ناقصها شرط أو شرطين فقط. لا تغيّر معايير الفرص، تعرض فقط.
+function nearMiss(a, cfg = TREND_CFG) {
+  if (!a || a.verdict === "BUY" || a.verdict === "BUY_COND") return null;
+  const fails = [], gap = cfg.buy_score - a.score;
+  if (gap > 0) fails.push({ k: "score", gap });
+  if (a.rr < cfg.buy_rr) fails.push({ k: "rr", have: a.rr, need: cfg.buy_rr });
+  if (!a.conds.t_price_gt_ema20) fails.push({ k: "ema20" });
+  const missing = Object.keys(COND_W).filter(k => !a.conds[k]).map(k => ({ k, w: COND_W[k] })).sort((x, y) => y.w - x.w);
+  const near = a.score >= cfg.buy_score - 4 && a.rr >= cfg.buy_rr - 0.4 && fails.length <= 2 && fails.length > 0;
+  // لو تحقق شرط واحد ناقص يكفي لسد الفجوة وباقي الشروط سليمة
+  const oneAway = fails.length === 1 && fails[0].k === "score" && missing.some(m => m.w >= gap);
+  return near ? { near, fails, missing, gap: Math.max(0, gap), oneAway } : null;
+}
+module.exports = { analyzeTrend, prepare, TREND_CFG, COND_W, nearMiss };

@@ -1,11 +1,9 @@
 // تقييم الترشيحات لاحقاً: دخول عند سعر الإشارة (إغلاق يوم asof)، ثم أول لمسة للوقف أو الهدف.
 // تحفظ: لو لمست الوقف والهدف بنفس الشمعة نحسبها وقف (الأسوأ). الفجوة ضد الصفقة تُنفّذ بسعر الافتتاح.
 const TIME_STOP = 15;
-function evaluatePick(p, bars) {
-  const i0 = bars.findIndex(b => b.d === p.asof);
-  if (i0 < 0) return { status: "nodata" };
-  const entry = p.price, risk = Math.max(entry - p.sl, entry * 0.001);
-  const fut = bars.slice(i0 + 1, i0 + 1 + TIME_STOP);
+// منطق الفحص على الشموع اللاحقة (fut) لخطة محددة، يُستخدم من evaluatePick ومن صفحة البحث
+function evalFuture(entry, sl, t1, fut) {
+  const risk = Math.max(entry - sl, entry * 0.001), p = { sl, t1 };
   let maxH = entry, minL = entry;
   for (let k = 0; k < fut.length; k++) {
     const b = fut[k];
@@ -20,6 +18,11 @@ function evaluatePick(p, bars) {
   function done(status, exit, n) { return { status, exit, r: round2((exit - entry) / risk), bars: n, maxUp: pct(maxH), maxDown: pct(minL) }; }
   function pct(x) { return round2((x / entry - 1) * 100); }
 }
+function evaluatePick(p, bars) {
+  const i0 = bars.findIndex(b => b.d === p.asof);
+  if (i0 < 0) return { status: "nodata" };
+  return evalFuture(p.price, p.sl, p.t1, bars.slice(i0 + 1, i0 + 1 + TIME_STOP));
+}
 const round2 = x => Math.round(x * 100) / 100;
 function summarize(rows) {
   const closed = rows.filter(r => r.res && ["t1", "stop", "expired"].includes(r.res.status));
@@ -31,4 +34,4 @@ function summarize(rows) {
     t1: closed.filter(r => r.res.status === "t1").length, stop: closed.filter(r => r.res.status === "stop").length, expired: closed.filter(r => r.res.status === "expired").length
   };
 }
-module.exports = { evaluatePick, summarize, TIME_STOP };
+module.exports = { evaluatePick, evalFuture, summarize, TIME_STOP };

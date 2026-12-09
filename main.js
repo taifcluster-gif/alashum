@@ -43,11 +43,11 @@ const sym4 = s => s.replace(".SR", "");
 const fmt = (x, d = 2) => (x == null ? "-" : Number(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const price2 = x => fmt(x, x >= 10 ? 2 : 3);
 function marketStatus() {
-  const f = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Riyadh", weekday: "short", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date());
-  const o = {}; f.forEach(p => o[p.type] = p.value);
-  const wd = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[o.weekday], m = (Number(o.hour) % 24) * 60 + Number(o.minute);
-  return wd <= 4 && m >= 600 && m < 900 ? { open: true, t: "تاسي مفتوح" } : { open: false, t: "تاسي مغلق" };
+  const ph = E.session.phase(new Date());
+  return { phase: ph, open: ph === "open", t: { open: "تاسي مفتوح", pre: "تاسي لم يفتح بعد", settling: "تاسي أغلق، البيانات تتحدث", closed: "تاسي مغلق", weekend: "عطلة السوق" }[ph] };
 }
+// قبل اكتمال شمعة اليوم (وبعدها بـ 20 دقيقة لتأخير Yahoo) نعتبرها ناقصة
+const dayIncomplete = ph => ph === "pre" || ph === "open" || ph === "settling";
 const ago = ts => { if (!ts) return ""; const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? "الآن" : m < 60 ? `قبل ${m} دقيقة` : m < 1440 ? `قبل ${Math.round(m / 60)} ساعة` : `قبل ${Math.round(m / 1440)} يوم`; };
 
 // ───────── المسح ─────────
@@ -69,18 +69,18 @@ async function runScan() {
   S.busy = true; S.progress = 0; S.msg = "جاري تحميل الأسعار..."; render();
   try {
     if (!S.list) S.list = await (await fetch("saudi.json")).json();
-    const raw = {}; let done = 0, fail = 0, meta = {};
+    const raw = {}; let done = 0, fail = 0, meta = {}, partial = 0; const t0 = new Date(), ph0 = E.session.phase(t0);
     for (let i = 0; i < S.list.length; i += 6) {
       await Promise.all(S.list.slice(i, i + 6).map(async x => {
         const j = await getJson(S.settings.proxy, x.s), p = j && E.data.parseBars(j);
-        if (p && p.bars.length) { raw[x.s] = p.bars; meta[x.s] = p; } else fail++;
+        if (p && p.bars.length) { const f = E.session.dropPartial(p.bars, t0); if (f.dropped) partial++; if (f.bars.length) { raw[x.s] = f.bars; meta[x.s] = p; } else fail++; } else fail++;
         done++;
       }));
       S.progress = Math.round(done / S.list.length * 100); S.msg = `تم ${done} من ${S.list.length}`; setProgress();
       await sleep(400);
     }
     const dead = E.clean.findDeadDays(raw), cfg = Object.assign({}, E.clean.CFG, { minValueM: S.settings.minLiq }), items = [];
-    const todayStr = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    const todayStr = E.session.riyadh(t0).date;
     for (const x of S.list) {
       const rb = raw[x.s]; if (!rb) continue;
       const bars = E.clean.cleanBars(rb, dead), grp = E.clean.group(sym4(x.s), x.n, x.g);
@@ -102,7 +102,7 @@ async function runScan() {
     const keep = {};
     items.filter(it => it.a && it.guard.ok && it.grp !== "nomu").forEach(it => { keep[it.s] = S.bars[it.s].slice(-90); });
     S.picks.filter(p => p.tracked && S.bars[p.s]).forEach(p => { S.tbars[p.s] = S.bars[p.s].slice(-90); }); LS.set("tbars", S.tbars);
-    S.scan = { at: Date.now(), asofMax, fail, total: S.list.length, deadDays: [...dead], items: items.map(it => Object.assign({}, it, { a: it.a })), keep };
+    S.scan = { at: Date.now(), phase: ph0, partial, asofMax, fail, total: S.list.length, deadDays: [...dead], items: items.map(it => Object.assign({}, it, { a: it.a })), keep };
     if (!LS.set("scan", S.scan)) { S.scan.keep = {}; LS.set("scan", S.scan); }
     save(); S.msg = "";
   } catch (e) { S.msg = "تعذر إكمال المسح: " + e.message; }
@@ -158,7 +158,7 @@ async function refreshTracked() {
   const dead = new Set((S.scan && S.scan.deadDays) || []);
   for (const sym of syms) {
     const j = await getJson(S.settings.proxy, sym), p = j && E.data.parseBars(j);
-    if (p && p.bars.length) { const b = E.clean.cleanBars(p.bars, dead); S.bars[sym] = b; S.tbars[sym] = b.slice(-90); }
+    if (p && p.bars.length) { const b = E.clean.cleanBars(E.session.dropPartial(p.bars, new Date()).bars, dead); S.bars[sym] = b; S.tbars[sym] = b.slice(-90); }
     await sleep(300);
   }
   for (const p of S.picks) { const b = S.bars[p.s] || S.tbars[p.s]; if (b && !(p.res && ["t1", "stop", "expired"].includes(p.res.status))) p.res = E.perf.evaluatePick(p, b); }
@@ -209,9 +209,21 @@ function trackBtn(sym, asof) {
   const on = S.picks.some(p => p.s === sym && p.asof === asof && p.tracked);
   return `<span role="button" tabindex="0" data-act="track" data-s="${sym}" class="chip ${on ? "c-jade" : ""}" style="cursor:pointer;min-height:36px;padding:0 14px;font-size:13px;${on ? "" : "border-color:var(--brass);color:var(--brass)"}">${ic("target", 15, "currentColor", 2.2)} ${on ? "تتابعه ✓" : "تابع الترشيح"}</span>`;
 }
-function pickCard(it) {
+function pickCard(it, extra = "", under = false) {
   const a = it.a, fav = S.favs.includes(it.s);
-  return `<a class="tick" href="#/d/${it.s}"><div style="display:flex;align-items:center;gap:12px"><div class="hd" style="width:44px;height:44px;border-radius:50%;border:1.5px solid var(--brass);display:flex;align-items:center;justify-content:center;color:var(--brass);font-size:17px;flex:none">${esc(it.n.charAt(0))}</div><div style="flex:1;min-width:0"><div class="hd" style="font-size:16px">${esc(it.n)}</div><div class="num muted" style="text-align:right">${sym4(it.s)}${fav ? " ★" : ""}</div></div><div style="text-align:left"><div class="num hd">${price2(a.price)}</div><div class="num" style="font-size:12.5px;font-weight:600;color:${a.chg >= 0 ? "var(--jade)" : "var(--coral)"}">${a.chg >= 0 ? "+" : ""}${a.chg}%</div></div></div><div style="margin-top:10px">${ladder(a)}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><span class="chip ${VC[a.verdict]}">${VL[a.verdict]}</span><span class="chip">درجة <span class="num">${a.score}/20</span></span><span class="chip">عائد/مخاطرة <span class="num">${a.rr}</span></span><span class="chip c-brass">تحت الاختبار</span>${trackBtn(it.s, a.asof)}</div></a>`;
+  return `<a class="tick" href="#/d/${it.s}"><div style="display:flex;align-items:center;gap:12px"><div class="hd" style="width:44px;height:44px;border-radius:50%;border:1.5px solid var(--brass);display:flex;align-items:center;justify-content:center;color:var(--brass);font-size:17px;flex:none">${esc(it.n.charAt(0))}</div><div style="flex:1;min-width:0"><div class="hd" style="font-size:16px">${esc(it.n)}</div><div class="num muted" style="text-align:right">${sym4(it.s)}${fav ? " ★" : ""}</div></div><div style="text-align:left"><div class="num hd">${price2(a.price)}</div><div class="num" style="font-size:12.5px;font-weight:600;color:${a.chg >= 0 ? "var(--jade)" : "var(--coral)"}">${a.chg >= 0 ? "+" : ""}${a.chg}%</div></div></div><div style="margin-top:10px">${ladder(a)}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><span class="chip ${VC[a.verdict]}">${VL[a.verdict]}</span><span class="chip">درجة <span class="num">${a.score}/20</span></span><span class="chip">عائد/مخاطرة <span class="num">${a.rr}</span></span>${under ? "" : `<span class="chip c-brass">تحت الاختبار</span>`}${trackBtn(it.s, a.asof)}</div>${extra}</a>`;
+}
+const NMF = { rr: x => `العائد/المخاطرة ${x.have} (المطلوب ${x.need})`, ema20: () => "السعر تحت EMA20" };
+function nmItems() {
+  if (!S.scan) return [];
+  return S.scan.items.filter(i => i.grp === "main" && i.guard.ok && i.a).map(i => ({ it: i, nm: E.trend.nearMiss(i.a) })).filter(x => x.nm)
+    .sort((x, y) => (y.nm.oneAway - x.nm.oneAway) || (x.nm.fails.length - y.nm.fails.length) || (y.it.a.score - x.it.a.score));
+}
+function nearCard({ it, nm }) {
+  const a = it.a, why = nm.fails.map(f => f.k === "score" ? `الدرجة ${a.score} من ${E.trend.TREND_CFG.buy_score} المطلوبة` : f.k === "rr" ? NMF.rr({ have: f.have, need: f.need }) : NMF.ema20()).join(" · ");
+  const miss = nm.missing.slice(0, 4).map(m => `<span class="chip">${CL[m.k]} <span class="num">+${m.w}</span></span>`).join("");
+  const extra = `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="chip c-brass">${nm.oneAway ? "شرط واحد يكفي" : "قريبة من الفرصة"}</span><span class="muted">${why}</span></div>${miss ? `<p class="muted" style="margin:8px 0 4px">الشروط الناقصة وأوزانها:</p><div style="display:flex;flex-wrap:wrap;gap:6px">${miss}</div>` : ""}</div>`;
+  return pickCard(it, extra, true);
 }
 function viewToday() {
   const st = marketStatus(), sc = S.scan, items = sc ? sc.items.filter(i => i.grp === "main" && i.guard.ok && i.a) : [];
@@ -219,25 +231,31 @@ function viewToday() {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Riyadh", hour: "numeric", hour12: false }).format(new Date())) % 24;
   let h = header(`${hour < 12 ? "صباح الخير" : "مساء الخير"} يا جلال`, "", `<button class="ibtn" data-act="theme" aria-label="تبديل المظهر">${ic("settings")}</button>`);
   h += `<div class="pad" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="chip ${st.open ? "c-jade" : ""}">${st.t}</span><span class="chip c-brass">نسخة تجريبية</span></div>`;
+  if (dayIncomplete(st.phase)) h += `<div class="card" style="border-color:var(--brass);margin-top:12px"><div class="hd" style="color:var(--brass);font-size:15px">شمعة اليوم ما اكتملت</div><p class="muted" style="margin:4px 0 0">التحليل يعتمد على آخر شمعة مكتملة (قبل اليوم)، لأن حجم اليوم وسعره لسا يتغيرون. المسح الرسمي بعد الساعة 3:20 عصراً. المسح الآن للاطلاع فقط، والترشيحات المسجلة تبقى مبنية على إغلاق مكتمل.</p></div>`;
   const radarItems = sc ? sc.items.filter(i => i.grp === "main" && i.guard.ok && i.a && i.a.verdict !== "AVOID") : [];
   h += `<div class="pad" style="margin-top:20px"><h2 class="hd">رادار اليوم</h2><p class="muted" style="margin:2px 0 8px">${S.busy ? "الرادار يمسح السوق الآن..." : "كلما اقترب السهم من المركز، كان أقرب لفرصة مكتملة."}</p></div><div style="padding:0 12px">${radarSVG(radarItems, S.busy)}</div>${sc ? `<div class="pad" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip c-jade">القلب: فرصة</span><span class="chip c-brass">الوسط: مشروطة</span><span class="chip c-peri">الحافة: مراقبة</span></div>` : ""}`;
-  h += `<div class="card"><div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div class="hd" style="font-size:18px">${sc ? "آخر مسح " + ago(sc.at) : "ما تم مسح بعد"}</div><div class="muted">${sc ? `${sc.total - sc.fail} سهماً بيانات، آخر شمعة ${sc.asofMax}` : "اضغط امسح الآن لتحميل أسعار تاسي."}</div></div></div>${S.busy ? `<div class="bar" style="margin-top:12px"><i id="pgbar" style="width:${S.progress}%"></i></div><div class="muted" id="pgmsg" style="margin-top:6px">${S.msg}</div>` : `<button class="btn" data-act="scan" style="margin-top:12px">${ic("radar", 22, "var(--onb)", 2)} امسح الآن</button>${S.msg ? `<p class="muted" style="color:var(--coral)">${esc(S.msg)}</p>` : ""}`}</div>`;
+  h += `<div class="card"><div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div class="hd" style="font-size:18px">${sc ? "آخر مسح " + ago(sc.at) : "ما تم مسح بعد"}</div><div class="muted">${sc ? `${sc.total - sc.fail} سهماً بيانات، آخر شمعة مكتملة ${sc.asofMax}${sc.partial ? " (حذفنا شمعة اليوم الجارية)" : ""}` : "اضغط امسح الآن لتحميل أسعار تاسي."}</div></div></div>${S.busy ? `<div class="bar" style="margin-top:12px"><i id="pgbar" style="width:${S.progress}%"></i></div><div class="muted" id="pgmsg" style="margin-top:6px">${S.msg}</div>` : `<button class="btn" data-act="scan" style="margin-top:12px">${ic("radar", 22, "var(--onb)", 2)} امسح الآن</button>${S.msg ? `<p class="muted" style="color:var(--coral)">${esc(S.msg)}</p>` : ""}`}</div>`;
   if (sc) {
     h += `<div class="pad grid3" style="margin-top:14px">${[["فرص", buy.length, "var(--jade)"], ["مشروطة", cond.length, "var(--brass)"], ["حجبها الحارس", blocked, "var(--coral)"]].map(([t, n, c]) => `<div class="kv"><div class="num hd" style="font-size:26px;color:${c};text-align:right">${n}</div><div class="muted">${t}</div></div>`).join("")}</div>`;
     h += `<div class="pad" style="margin-top:22px"><h2 class="hd">أقوى الفرص</h2></div>`;
     h += buy.concat(cond).slice(0, 5).map(pickCard).join("") || `<div class="card muted">ما في فرص اليوم تجتاز الحارس. هذا طبيعي، الأيام الهادئة تظهر كذا.</div>`;
+    const nmL = nmItems();
+    if (nmL.length) h += `<div class="pad" style="margin-top:22px"><h2 class="hd">قريبة من الشروط</h2><p class="muted" style="margin:2px 0 0">ما صارت فرصة، لكن ناقصها شرط أو شرطين. للاطلاع، ما تدخل في سجل الأداء.</p></div>${nmL.slice(0, 3).map(nearCard).join("")}<div style="margin:12px 20px 0"><button class="btn g" data-go="near">كل القريبة (${nmL.length})</button></div>`;
   }
   return h + `<p class="muted" style="text-align:center;margin:20px 28px">إشارات فنية للدراسة وليست توصية مالية. التنفيذ يدوي من منصتك.</p>`;
 }
 function viewScan() {
   const sc = S.scan; let h = header("الرادار", sc ? `${sc.items.length} سهماً في القائمة` : "امسح من شاشة اليوم أولاً");
   if (!sc) return h + `<div class="card muted">ما فيه نتائج بعد.</div>`;
-  const tabs = [["stocks", "الأسهم"], ["funds", "ريت وصناديق"], ["blocked", "محجوبة"]];
+  const tabs = [["stocks", "الأسهم"], ["near", "قريبة"], ["funds", "ريت وصناديق"], ["blocked", "محجوبة"]];
   h += `<div class="pad" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${tabs.map(([k, t]) => `<button class="fil ${S.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>`;
   const ok = i => i.guard.ok && i.a, ord = { BUY: 0, BUY_COND: 1, WATCH: 2, AVOID: 3 };
   if (S.tab === "stocks") {
     const L = sc.items.filter(i => i.grp === "main" && ok(i) && i.a.verdict !== "AVOID").sort((x, y) => ord[x.a.verdict] - ord[y.a.verdict] || y.a.score - x.a.score);
     h += L.slice(0, S.limit).map(pickCard).join("") || `<div class="card muted">ما في نتائج.</div>`; h += more(L.length);
+  } else if (S.tab === "near") {
+    const L = nmItems();
+    h += `<div class="pad muted" style="margin-top:10px">أسهم السوق الرئيسي اللي فاتها شرط أو شرطين عن حكم "فرصة". ما غيّرنا معايير الفرص، هذي شاشة للاطلاع فقط. "شرط واحد يكفي" يعني لو تحقق الشرط الناقص بتوصل الدرجة المطلوبة.</div>` + (L.slice(0, S.limit).map(nearCard).join("") || `<div class="card muted">ما في أسهم قريبة اليوم.</div>`) + more(L.length);
   } else if (S.tab === "funds") {
     const L = sc.items.filter(i => i.grp === "fund").sort((x, y) => y.guard.liqM - x.guard.liqM);
     h += `<div class="pad muted" style="margin-top:10px">الريت والصناديق منفصلة عن الأسهم، وسيولتها غالباً ضعيفة.</div>` + L.map(i => i.a && i.guard.ok ? pickCard(i) : rowBlocked(i)).join("");
@@ -307,6 +325,7 @@ function viewSettings() {
   <div class="card"><h2 class="hd">المخاطرة</h2>${f("s-cap", "رأس المال (ر.س)", s.capital, "number", 'inputmode="decimal"')}${f("s-risk", "المخاطرة بالصفقة (%)", s.risk, "number", 'step="0.1" inputmode="decimal"')}${f("s-liq", "أدنى سيولة يومية للسهم (مليون ر.س)", s.minLiq, "number", 'inputmode="decimal"')}<button class="btn" data-act="saveset" style="margin-top:14px">حفظ</button><p class="muted" id="saved"></p></div>
   <div class="card"><h2 class="hd" style="margin-bottom:6px">المظهر</h2><div style="display:flex;gap:8px"><button class="fil ${s.theme === "dark" ? "on" : ""}" data-theme="dark">داكن</button><button class="fil ${s.theme === "light" ? "on" : ""}" data-theme="light">فاتح</button></div></div>
   <div class="card"><h2 class="hd" style="margin-bottom:6px">النسخ الاحتياطي</h2><p class="muted" style="margin:0 0 10px">بياناتك (الترشيحات اللي تتابعها وسجل النتائج والإعدادات) محفوظة داخل متصفح جوالك فقط. لو مسحت بيانات المتصفح أو غيّرت الجوال تضيع. "تصدير" يحفظها في ملف تخزنه عندك، و"استيراد" يرجعها منه.</p><button class="btn g" data-act="export">تصدير نسخة (حفظ ملف)</button><button class="btn g" data-act="pickfile" style="margin-top:10px">استيراد نسخة (اختيار ملف)</button><input id="imp" type="file" accept="application/json" style="display:none"></div>
+  <div class="card"><h2 class="hd" style="margin-bottom:6px">بحث الأسهم</h2><p class="muted" style="margin:0 0 10px">دراسة تاريخ السوق: كيف يكون السهم قبل الانفجار؟ وهل شروطنا ضيقة؟ واختبار بيانات داخل اليوم.</p><a class="btn g" href="research.html">افتح صفحة البحث</a></div>
   <div class="card"><h2 class="hd" style="margin-bottom:6px">عن البيانات</h2><p class="muted" style="margin:0">قائمة الأسهم من منصة سهم، رفعها جلال. التصنيف الشرعي يتغير فحدّث القائمة دورياً. التطبيق إشارات فنية للدراسة وليس توصية مالية.</p></div>`;
 }
 
@@ -323,8 +342,9 @@ function render() {
 }
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 document.addEventListener("click", async e => {
-  const t = e.target.closest("[data-act],[data-tab],[data-ptab],[data-theme],[data-more]"); if (!t) return;
+  const t = e.target.closest("[data-act],[data-tab],[data-ptab],[data-theme],[data-more],[data-go]"); if (!t) return;
   if (t.dataset.act) e.preventDefault();
+  if (t.dataset.go) { S.tab = t.dataset.go; S.limit = 30; location.hash = "#/scan"; return render(); }
   if (t.dataset.tab) { S.tab = t.dataset.tab; S.limit = 30; return render(); }
   if (t.dataset.more) { S.limit += 30; return render(); }
   if (t.dataset.ptab) { S.ptab = t.dataset.ptab; return render(); }

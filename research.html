@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0F23">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<title>بحث الأسهم</title>
+<style>
+:root{--bg:#0B0F23;--s1:#131938;--s2:#1B2248;--s3:#262E5E;--line:rgba(160,172,255,.14);--line2:rgba(160,172,255,.28);--tx:#EEEAF6;--mu:#A0A9CC;--brass:#E5B45C;--brass-d:rgba(229,180,92,.15);--onb:#1B1405;--jade:#3DDBA8;--jade-d:rgba(61,219,168,.15);--coral:#FF7A6B;--coral-d:rgba(255,122,107,.15);--peri:#93A6FF;--peri-d:rgba(147,166,255,.16)}
+:root[data-theme=light]{--bg:#F2F0F8;--s1:#FFFFFF;--s2:#ECE9F6;--s3:#DFDAF0;--line:rgba(40,48,120,.12);--line2:rgba(40,48,120,.24);--tx:#151833;--mu:#555C80;--brass:#946510;--brass-d:rgba(148,101,16,.13);--onb:#FFFFFF;--jade:#0A7656;--jade-d:rgba(10,118,86,.12);--coral:#C23828;--coral-d:rgba(194,56,40,.10);--peri:#4254C4;--peri-d:rgba(66,84,196,.10)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--tx);font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;font-size:15px;line-height:1.6;padding-top:env(safe-area-inset-top)}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+#app{max-width:520px;margin:0 auto;padding:0 0 96px;min-height:100vh}
+.hd{font-weight:700}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.pad{padding:0 20px}
+.chip{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:2px 11px;border-radius:999px;font-size:12px;font-weight:600;color:var(--mu);border:1px solid var(--line2)}
+.c-jade{color:var(--jade);background:var(--jade-d);border-color:transparent}.c-brass{color:var(--brass);background:var(--brass-d);border-color:transparent}.c-coral{color:var(--coral);background:var(--coral-d);border-color:transparent}.c-peri{color:var(--peri);background:var(--peri-d);border-color:transparent}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:22px;padding:16px;margin:14px 20px 0}
+.btn{min-height:50px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:700;font-size:15.5px;border:0;width:100%;background:var(--brass);color:var(--onb);cursor:pointer}
+.btn.g{background:var(--s1);border:1px solid var(--line2);color:var(--tx)}
+.btn:disabled{opacity:.5}
+.ibtn{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--s1);border:1px solid var(--line);color:var(--tx);cursor:pointer}
+.fil{min-height:44px;padding:0 16px;border-radius:999px;display:inline-flex;align-items:center;font-weight:600;font-size:13.5px;white-space:nowrap;border:1px solid var(--line2);color:var(--mu);background:transparent;cursor:pointer}
+.fil.on{background:var(--brass);color:var(--onb);border-color:transparent}
+input,select{width:100%;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--s2);color:var(--tx);padding:0 14px;font-size:15px;direction:ltr;margin-top:6px;font-family:inherit}
+label{font-size:13px;color:var(--mu);display:block;margin-top:12px}
+h1{font-size:28px;margin:0;line-height:1.35}h2{font-size:19px;margin:0}
+.muted{color:var(--mu);font-size:13px}
+.tick{display:block;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:14px;margin:10px 20px 0;cursor:pointer}
+.bar{height:8px;border-radius:4px;background:var(--s3);overflow:hidden}.bar i{display:block;height:100%;background:var(--brass);width:0}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--s1);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav div{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:62px;color:var(--mu);font-size:11.5px;font-weight:500}
+nav a.on{color:var(--brass);font-weight:700}
+nav a span{width:46px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center}
+nav a.on span{background:var(--brass-d)}
+.row{display:flex;align-items:center;gap:10px;min-height:48px;border-top:1px solid var(--line)}
+.kv{border-radius:16px;background:var(--s2);padding:11px 13px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+pre{white-space:pre-wrap;margin:0;font-family:inherit}
+.tkt{direction:ltr;text-align:left;border-radius:16px;background:var(--s2);padding:14px;font-size:13.5px;line-height:1.9;border:1px dashed var(--line2)}
+svg{display:block}
+@keyframes sweep{to{transform:rotate(360deg)}}
+.sw{transform-origin:173px 173px;animation:sweep 7s linear infinite}.sw.fast{animation-duration:2.2s}
+@media (prefers-reduced-motion:reduce){.sw{animation:none}}
+</style>
+</head>
+<body>
+<div id="app" style="padding-bottom:40px">
+<header class="pad" style="padding-top:18px;display:flex;align-items:center;gap:12px"><a class="ibtn" href="index.html#/settings" aria-label="رجوع"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a><div><h1 class="hd">بحث الأسهم</h1><p class="muted" style="margin:2px 0 0">ندرس تاريخ السوق قبل ما نغيّر أي شرط</p></div></header>
+<div class="card"><h2 class="hd">الوسيط</h2><label for="px">رابط الوسيط (Cloudflare Worker)</label><input id="px" type="url" inputmode="url" autocomplete="off" placeholder="https://alashum-proxy.xxx.workers.dev"><p class="muted" id="pxm"></p></div>
+<div class="card"><h2 class="hd">1) اختبار بيانات داخل اليوم</h2><p class="muted" style="margin:6px 0 12px">يسحب شموع دقيقة و5 دقايق و15 دقيقة وساعة لخمسة أسهم، ويقول: هل البيانات كاملة؟ وكم عمقها؟ ومتى تبدأ وتنتهي الجلسة؟</p><button class="btn" id="b-intra">ابدأ الاختبار</button><div class="bar" style="margin-top:12px"><i id="g-intra"></i></div><pre class="tkt" id="o-intra" style="margin-top:12px;display:none;direction:rtl;text-align:right"></pre><button class="btn g" id="c-intra" style="margin-top:10px;display:none">انسخ التقرير</button></div>
+<div class="card"><h2 class="hd">2) دراسة الانفجارات السعرية</h2><p class="muted" style="margin:6px 0 12px">يحمّل خمس سنوات يومية لأسهم السوق الرئيسي (نفس التي اجتازت الحارس في آخر مسح)، ويقيس شكل السهم قبل الانفجار، وأداء الشروط الحالية واستراتيجيات ما قبل الانفجار.</p><div class="grid2"><div><label for="thr">الانفجار = ارتفاع لا يقل عن</label><select id="thr"><option value="0.10">10%</option><option value="0.12" selected>12%</option><option value="0.15">15%</option><option value="0.20">20%</option></select></div><div><label for="hz">خلال (أيام تداول)</label><select id="hz"><option value="5">5</option><option value="10" selected>10</option><option value="15">15</option></select></div></div><button class="btn" id="b-study" style="margin-top:14px">حمّل وابدأ الدراسة</button><div class="bar" style="margin-top:12px"><i id="g-study"></i></div><p class="muted" id="m-study" style="margin:6px 0 0"></p><pre class="tkt" id="o-study" style="margin-top:12px;display:none;direction:rtl;text-align:right;max-height:70vh;overflow:auto;font-size:12.5px;line-height:1.7"></pre><button class="btn g" id="c-study" style="margin-top:10px;display:none">انسخ التقرير</button></div>
+<div class="card"><h2 class="hd">3) فحص أمثلة فاتتك</h2><p class="muted" style="margin:6px 0 12px">اكتب في كل سطر رمز السهم وتاريخ بداية الانفجار تقريباً، مثل: <span class="num">2222 2026-03-10</span>. بعد ما تنتهي الدراسة (الخطوة 2) نعرض الأيام السابقة: هل كان الرادار يلقطه؟</p><label for="cases">الأمثلة</label><textarea id="cases" rows="4" style="width:100%;border-radius:14px;border:1px solid var(--line);background:var(--s2);color:var(--tx);padding:12px;font-size:15px;direction:ltr;font-family:inherit;margin-top:6px" placeholder="2222 2026-03-10"></textarea><button class="btn" id="b-cases" style="margin-top:12px">افحص</button><pre class="tkt" id="o-cases" style="margin-top:12px;display:none;direction:rtl;text-align:right;font-size:12.5px;line-height:1.7"></pre><button class="btn g" id="c-cases" style="margin-top:10px;display:none">انسخ النتيجة</button></div>
+<p class="muted" style="text-align:center;margin:18px 28px">للدراسة فقط. النتائج الماضية لا تضمن المستقبل.</p>
+</div>
+<script src="engine.bundle.js"></script>
+<script src="research.js"></script>
+</body>
+</html>

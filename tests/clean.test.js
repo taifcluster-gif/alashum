@@ -23,3 +23,13 @@ assert.deepStrictEqual(g.reasons.sort(), ["low_liquidity", "stale"]);
 // التصنيف
 assert.strictEqual(C.group("4001", "x", "e"), "main"); assert.strictEqual(C.group("9560", "x", "e"), "nomu"); assert.strictEqual(C.group("4340", "x", "f"), "fund");
 console.log("clean.test.js: كل الاختبارات نجحت");
+// ملخص بيانات داخل اليوم
+{
+  const D = require("../engine/data.js");
+  const ts = [], cl = [], vo = [];
+  for (const day of [1, 2]) for (let m = 0; m < 60; m++) { ts.push(Date.UTC(2026, 11, day, 7, 0) / 1000 + m * 300); cl.push(10); vo.push(m === 5 ? 0 : 100); }
+  ts.push(ts[ts.length - 1] + 300); cl.push(null); vo.push(null);
+  const r = D.summarizeIntraday({ chart: { result: [{ meta: { gmtoffset: 10800 }, timestamp: ts, indicators: { quote: [{ close: cl, volume: vo, open: cl, high: cl, low: cl }] } }] } });
+  assert.strictEqual(r.n, 120); assert.strictEqual(r.nullN, 1); assert.strictEqual(r.zeroVol, 2); assert.strictEqual(r.days, 2); assert.strictEqual(r.medPerDay, 60); assert.strictEqual(r.startHm, "10:00");
+}
+console.log("data.intraday: نجح");

@@ -1,1 +1,1 @@
-{ "name": "alashum", "private": true, "scripts": { "test": "node tests/parity.test.js && node tests/clean.test.js" } }
+{ "name": "alashum", "private": true, "scripts": { "test": "node tests/parity.test.js && node tests/clean.test.js && node tests/perf.test.js && node tests/session.test.js && node tests/nearmiss.test.js && node tests/research.test.js" } }
