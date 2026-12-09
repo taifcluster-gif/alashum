@@ -229,7 +229,7 @@ function viewToday() {
   const st = marketStatus(), sc = S.scan, items = sc ? sc.items.filter(i => i.grp === "main" && i.guard.ok && i.a) : [];
   const buy = items.filter(i => i.a.verdict === "BUY").sort((x, y) => y.a.score - x.a.score), cond = items.filter(i => i.a.verdict === "BUY_COND").sort((x, y) => y.a.score - x.a.score), blocked = sc ? sc.items.filter(i => i.grp === "main" && !i.guard.ok).length : 0;
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Riyadh", hour: "numeric", hour12: false }).format(new Date())) % 24;
-  let h = header(`${hour < 12 ? "صباح الخير" : "مساء الخير"} يا جلال`, "", `<button class="ibtn" data-act="theme" aria-label="تبديل المظهر">${ic("settings")}</button>`);
+  let h = header(`${hour < 12 ? "صباح الخير" : "مساء الخير"} يا جلال`, "");
   h += `<div class="pad" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="chip ${st.open ? "c-jade" : ""}">${st.t}</span><span class="chip c-brass">نسخة تجريبية</span></div>`;
   if (dayIncomplete(st.phase)) h += `<div class="card" style="border-color:var(--brass);margin-top:12px"><div class="hd" style="color:var(--brass);font-size:15px">شمعة اليوم ما اكتملت</div><p class="muted" style="margin:4px 0 0">التحليل يعتمد على آخر شمعة مكتملة (قبل اليوم)، لأن حجم اليوم وسعره لسا يتغيرون. المسح الرسمي بعد الساعة 3:20 عصراً. المسح الآن للاطلاع فقط، والترشيحات المسجلة تبقى مبنية على إغلاق مكتمل.</p></div>`;
   const radarItems = sc ? sc.items.filter(i => i.grp === "main" && i.guard.ok && i.a && i.a.verdict !== "AVOID") : [];
